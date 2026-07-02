@@ -6,12 +6,19 @@ import { triggerDeploy } from '@/lib/api';
 export default function Header() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [commitHash, setCommitHash] = useState('');
 
   async function handleDeploy() {
+    if (!commitHash.trim()) {
+      setToast('Error: Commit hash is required to trigger deployment.');
+      setTimeout(() => setToast(null), 4000);
+      return;
+    }
     setLoading(true);
     try {
-      await triggerDeploy();
+      await triggerDeploy(commitHash.trim());
       setToast('Deployment triggered successfully!');
+      setCommitHash('');
     } catch (err: any) {
       setToast(`Error: ${err.message}`);
     } finally {
@@ -53,6 +60,24 @@ export default function Header() {
 
           {/* Right actions */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <input
+              type="text"
+              placeholder="Git Commit Hash..."
+              value={commitHash}
+              onChange={(e) => setCommitHash(e.target.value)}
+              disabled={loading}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '20px',
+                border: '1px solid var(--color-outline)',
+                background: 'var(--color-surface)',
+                color: 'var(--color-on-surface)',
+                fontSize: 14,
+                outline: 'none',
+                width: 180,
+                transition: 'border-color 0.2s',
+              }}
+            />
             <button
               id="trigger-deploy-btn"
               className="btn-primary"
