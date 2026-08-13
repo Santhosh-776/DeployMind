@@ -22,7 +22,7 @@ nginx/           Reverse proxy config
 | Dashboard | Next.js 14 (App Router) |
 | Containerization | Docker + Docker Compose |
 | Reverse Proxy | Nginx |
-| Hosting | Oracle Cloud Free Tier (Ampere A1 VM) |
+| Hosting | AWS E2|
 
 ## Quick Start
 
