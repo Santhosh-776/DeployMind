@@ -10,10 +10,7 @@ interface GitResult {
   output: string;
 }
 
-/**
- * Clone the target repo if it doesn't exist, otherwise pull latest from main.
- * Returns the latest commit hash and output log.
- */
+
 export async function pullRepo(): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     const repoExists = fs.existsSync(path.join(TARGET_APP_DIR, '.git'));

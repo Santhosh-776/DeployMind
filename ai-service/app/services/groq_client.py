@@ -19,7 +19,7 @@ Analyze the provided deployment logs and respond with ONLY a valid JSON object u
   - medium: notable issue, requires attention but workaround exists  
   - high: significant failure, service impacted
   - critical: total failure, security risk, or data loss possible
-- "suggested_fix": Step-by-step actionable instructions to resolve the issue (use numbered steps)
+- "suggested_fix": Step-by-step actionable instructions to resolve the issue. Use integer step numbers ONLY (e.g. "1. Do this\n2. Do that"). Do NOT use decimal numbers like "1.0" or "2.0".
 
 Do NOT include any markdown, code blocks, or text outside the JSON object."""
 
@@ -78,6 +78,11 @@ def analyze_logs(logs: str, log_type: str) -> AnalysisResult:
     root_cause = parsed.get("root_cause", "Unable to determine root cause from logs.")
     severity = parsed.get("severity", "medium")
     suggested_fix = parsed.get("suggested_fix", "Please review the logs manually.")
+
+    if isinstance(suggested_fix, list):
+        suggested_fix = "\n".join(str(step) for step in suggested_fix)
+    elif not isinstance(suggested_fix, str):
+        suggested_fix = str(suggested_fix)
 
     # Ensure severity is a valid enum value
     valid_severities = {"low", "medium", "high", "critical"}

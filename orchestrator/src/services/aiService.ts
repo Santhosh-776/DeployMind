@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { query } from '../db/client';
 import type { AnalyzeRequest, AnalyzeResponse, LogType, Severity } from '../types';
+import { enrichContext, formatContextForPrompt } from './contextEnricher';
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://ai-service:8000';
 
@@ -16,9 +17,21 @@ export async function analyzeFailure(
   try {
     console.log(`[AI] Requesting failure analysis for deployment ${deploymentId}...`);
 
+    // ── Context Enrichment ─────────────────────────────────────────────────
+    // Parse the logs for file/line references, read the actual source files,
+    // and attach a code snippet so the AI sees the real broken code.
+    const contexts = enrichContext(logs);
+    const codeContext = formatContextForPrompt(contexts);
+
+    if (codeContext) {
+      console.log(`[AI] Enriched prompt with ${contexts.length} code snippet(s)`);
+    } else {
+      console.log(`[AI] No source file references found in logs — sending raw logs only`);
+    }
+
     const payload: AnalyzeRequest = {
       deployment_id: deploymentId,
-      logs,
+      logs: logs + codeContext,   // append the code snippet to the logs
       log_type: logType,
     };
 

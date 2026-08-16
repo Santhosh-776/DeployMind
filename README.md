@@ -66,17 +66,6 @@ docker-compose up --build
 | `POST` | `/analyze` | Analyze deployment logs with LLM |
 | `GET`  | `/health` | Health check |
 
-## Build Phases
-
-- **Phase 1** — PostgreSQL schema
-- **Phase 2** — Express orchestrator
-- **Phase 3** — FastAPI AI service
-- **Phase 4** — Next.js dashboard *(design in progress)*
-- **Phase 5** — Target app
-- **Phase 6** — Docker Compose
-- **Phase 7** — Nginx + Oracle VM deployment
-- **Phase 8** — GitHub webhook integration *(stretch)*
-
 ## Database Schema
 
 ```sql
