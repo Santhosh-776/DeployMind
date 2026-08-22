@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { Deployment, DeploymentDetail, DeploymentStatus } from '@/lib/types';
 import { getDeployment, shortId, shortCommit, formatTimestamp, formatDuration } from '@/lib/api';
 import LogViewer from './LogViewer';
@@ -11,30 +11,26 @@ interface DeploymentsTableProps {
 }
 
 function StatusBadge({ status }: { status: DeploymentStatus }) {
-  const configs: Record<DeploymentStatus, { label: string; dot?: boolean; spin?: boolean; icon?: string }> = {
-    success: { label: 'Success', dot: true },
-    failed:  { label: 'Failed',  icon: 'error' },
-    running: { label: 'In Progress', spin: true },
-    pending: { label: 'Pending', icon: 'schedule' },
+  const configs: Record<DeploymentStatus, { label: string; bg: string; text: string; border: string; dot?: boolean; spin?: boolean; icon?: string }> = {
+    success: { label: 'Success', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', dot: true },
+    failed:  { label: 'Failed',  bg: 'bg-red-50',     text: 'text-red-700',     border: 'border-red-200',     icon: 'error' },
+    running: { label: 'In Progress', bg: 'bg-cyan-50', text: 'text-cyan-700',   border: 'border-cyan-200',    spin: true },
+    pending: { label: 'Pending', bg: 'bg-slate-100',  text: 'text-slate-600',   border: 'border-slate-200',   icon: 'schedule' },
   };
   const cfg = configs[status];
 
   return (
-    <span className={`badge badge-${status}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${cfg.bg} ${cfg.text} ${cfg.border} shadow-2xs`}>
       {cfg.dot && (
-        <span style={{
-          width: 6, height: 6, borderRadius: '50%',
-          background: 'var(--color-on-primary-container)',
-          display: 'inline-block',
-        }} />
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block animate-pulse" />
       )}
       {cfg.icon && (
-        <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
+        <span className="material-symbols-outlined text-sm leading-none">
           {cfg.icon}
         </span>
       )}
       {cfg.spin && (
-        <span className="material-symbols-outlined animate-spin" style={{ fontSize: 14 }}>
+        <span className="material-symbols-outlined text-sm leading-none animate-spin">
           progress_activity
         </span>
       )}
@@ -45,7 +41,7 @@ function StatusBadge({ status }: { status: DeploymentStatus }) {
 
 function CommitPill({ hash, status }: { hash: string | null; status: DeploymentStatus }) {
   return (
-    <span className={`commit-pill commit-${status}`}>
+    <span className="inline-block px-2.5 py-1 rounded-md font-mono text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-800 shadow-2xs">
       {shortCommit(hash)}
     </span>
   );
@@ -56,69 +52,67 @@ function ExpandedRow({ deploymentId, onClose }: { deploymentId: string; onClose:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useState(() => {
+  useEffect(() => {
+    let mounted = true;
+    setLoading(true);
+    setError(null);
+
     getDeployment(deploymentId)
-      .then(setDetail)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false));
-  });
+      .then((data) => {
+        if (mounted) setDetail(data);
+      })
+      .catch((e) => {
+        if (mounted) setError(e.message);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [deploymentId]);
 
   return (
     <tr className="animate-slide-down">
-      <td colSpan={6} style={{
-        padding: '24px 32px',
-        background: 'rgba(238, 246, 238, 0.4)',
-        borderBottom: '1px solid var(--color-outline-variant)',
-      }}>
+      <td colSpan={6} className="px-8 py-6 bg-slate-50/70 border-b border-slate-200">
         {loading && (
-          <div style={{ display: 'flex', gap: 24 }}>
-            <div style={{ flex: 2 }}>
-              <div className="skeleton" style={{ height: 20, width: '40%', marginBottom: 16 }} />
-              <div className="skeleton" style={{ height: 320 }} />
+          <div className="flex gap-6">
+            <div className="flex-2 flex flex-col gap-3">
+              <div className="h-5 w-40 bg-slate-200 animate-pulse rounded-md" />
+              <div className="h-72 bg-slate-200 animate-pulse rounded-xl" />
             </div>
-            <div style={{ flex: 1 }}>
-              <div className="skeleton" style={{ height: 260 }} />
+            <div className="flex-1">
+              <div className="h-64 bg-slate-200 animate-pulse rounded-xl" />
             </div>
           </div>
         )}
         {error && (
-          <p style={{ color: 'var(--color-error)', fontSize: 14 }}>
+          <p className="text-sm font-medium text-red-600 bg-red-50 p-3 rounded-lg border border-red-200">
             Failed to load details: {error}
           </p>
         )}
         {detail && !loading && (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: detail.analysis ? '2fr 1fr' : '1fr',
-            gap: 32,
-          }}>
+          <div className={`grid gap-6 ${detail.analysis ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1'}`}>
             {/* Logs */}
-            <div>
+            <div className={detail.analysis ? 'lg:col-span-2' : ''}>
               <LogViewer logs={detail.logs} />
             </div>
             {/* AI Analysis */}
             {detail.analysis && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="flex flex-col gap-3">
                 <AIAnalysisCard analysis={detail.analysis} />
               </div>
             )}
-            {/* No analysis for success deployments */}
+            {/* Success state info */}
             {!detail.analysis && detail.status === 'success' && (
-              <div style={{
-                background: 'var(--color-primary-container)',
-                borderRadius: 12,
-                padding: 20,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                color: 'var(--color-on-primary-container)',
-              }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 24 }}>
+              <div className="bg-emerald-50/90 border border-emerald-200/80 rounded-2xl p-5 flex items-center gap-3 text-emerald-950 shadow-xs">
+                <span className="material-symbols-outlined text-3xl text-emerald-600">
                   check_circle
                 </span>
                 <div>
-                  <p style={{ fontWeight: 600, marginBottom: 2 }}>Deployment Successful</p>
-                  <p style={{ fontSize: 13, opacity: 0.8 }}>No failures detected. AI analysis is only triggered on failures.</p>
+                  <p className="font-bold text-sm text-emerald-900">Deployment Successful</p>
+                  <p className="text-xs text-emerald-700 mt-0.5">All build steps and runtime checks passed with zero errors.</p>
                 </div>
               </div>
             )}
@@ -138,164 +132,121 @@ export default function DeploymentsTable({ deployments }: DeploymentsTableProps)
 
   if (deployments.length === 0) {
     return (
-      <div style={{
-        background: 'var(--color-surface-container-lowest)',
-        border: '1px solid var(--color-outline-variant)',
-        borderRadius: 12,
-        padding: 48,
-        textAlign: 'center',
-        color: 'var(--color-on-surface-variant)',
-      }}>
-        <span className="material-symbols-outlined" style={{ fontSize: 48, marginBottom: 12, display: 'block' }}>
+      <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-500 shadow-xs">
+        <span className="material-symbols-outlined text-5xl text-slate-400 mb-3 block">
           rocket_launch
         </span>
-        <p style={{ fontWeight: 600, marginBottom: 4 }}>No deployments yet</p>
-        <p style={{ fontSize: 14 }}>Trigger your first deployment using the button above.</p>
+        <p className="font-bold text-base text-slate-800 mb-1">No deployments yet</p>
+        <p className="text-xs text-slate-500">Connect a repository and trigger your first deployment above.</p>
       </div>
     );
   }
 
   return (
-    <div style={{
-      background: 'var(--color-surface-container-lowest)',
-      border: '1px solid var(--color-outline-variant)',
-      borderRadius: 12,
-      boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
-      overflow: 'hidden',
-    }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-        <thead style={{
-          background: 'var(--color-surface-container-low)',
-          borderBottom: '1px solid var(--color-outline-variant)',
-        }}>
-          <tr>
-            {['DEPLOYMENT ID', 'COMMIT', 'STATUS', 'TIMESTAMP', 'DURATION', 'ACTIONS'].map((col, i) => (
-              <th key={col} style={{
-                padding: '14px 24px',
-                fontSize: 11,
-                fontWeight: 600,
-                letterSpacing: '0.06em',
-                color: 'var(--color-on-surface-variant)',
-                textTransform: 'uppercase',
-                textAlign: i === 5 ? 'right' : 'left',
-                whiteSpace: 'nowrap',
-              }}>
-                {col}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {deployments.map((dep) => {
-            const isExpanded = expandedId === dep.id;
-            const isFailed = dep.status === 'failed';
-
-            return (
-              <>
-                <tr
-                  key={dep.id}
-                  id={`deployment-row-${dep.id.slice(0,8)}`}
-                  style={{
-                    borderBottom: '1px solid var(--color-outline-variant)',
-                    background: isFailed
-                      ? 'rgba(255, 218, 214, 0.06)'
-                      : isExpanded
-                      ? 'rgba(238, 246, 238, 0.4)'
-                      : undefined,
-                    cursor: 'pointer',
-                    transition: 'background 0.15s',
-                  }}
-                  onMouseEnter={e => {
-                    if (!isFailed && !isExpanded) {
-                      (e.currentTarget as HTMLElement).style.background = 'rgba(238, 246, 238, 0.5)';
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (!isFailed && !isExpanded) {
-                      (e.currentTarget as HTMLElement).style.background = '';
-                    }
-                  }}
-                  onClick={() => toggleRow(dep.id)}
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead className="bg-slate-50/90 border-b border-slate-200">
+            <tr>
+              {['DEPLOYMENT ID', 'COMMIT', 'STATUS', 'TIMESTAMP', 'DURATION', 'ACTIONS'].map((col, i) => (
+                <th
+                  key={col}
+                  className={`px-6 py-3.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase whitespace-nowrap ${
+                    i === 5 ? 'text-right' : 'text-left'
+                  }`}
                 >
-                  {/* ID */}
-                  <td style={{ padding: '16px 24px', fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 500, color: 'var(--color-on-surface)', whiteSpace: 'nowrap' }}>
-                    {shortId(dep.id)}
-                  </td>
-                  {/* Commit */}
-                  <td style={{ padding: '16px 24px' }}>
-                    <CommitPill hash={dep.commit_hash} status={dep.status} />
-                  </td>
-                  {/* Status */}
-                  <td style={{ padding: '16px 24px' }}>
-                    <StatusBadge status={dep.status} />
-                  </td>
-                  {/* Timestamp */}
-                  <td style={{ padding: '16px 24px', fontSize: 13, color: 'var(--color-on-surface-variant)', whiteSpace: 'nowrap' }}>
-                    {formatTimestamp(dep.started_at)}
-                  </td>
-                  {/* Duration */}
-                  <td style={{ padding: '16px 24px', fontSize: 13, color: 'var(--color-on-surface)', whiteSpace: 'nowrap' }}>
-                    {dep.status === 'running' ? (
-                      <div style={{
-                        width: 96, height: 6,
-                        background: 'var(--color-surface-container)',
-                        borderRadius: 9999, overflow: 'hidden',
-                      }}>
-                        <div style={{
-                          height: '100%', width: '60%',
-                          background: 'var(--color-secondary)',
-                          animation: 'pulse-soft 2s ease infinite',
-                          borderRadius: 9999,
-                        }} />
-                      </div>
-                    ) : formatDuration(dep.duration_ms)}
-                  </td>
-                  {/* Expand button */}
-                  <td style={{ padding: '16px 24px', textAlign: 'right' }}>
-                    <button
-                      className="btn-icon"
-                      onClick={e => { e.stopPropagation(); toggleRow(dep.id); }}
-                      title={isExpanded ? 'Collapse' : 'Expand'}
-                      style={{ transition: 'transform 0.2s' }}
-                    >
-                      <span className="material-symbols-outlined" style={{
-                        fontSize: 20,
-                        transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                        transition: 'transform 0.2s',
-                      }}>
-                        expand_more
-                      </span>
-                    </button>
-                  </td>
-                </tr>
+                  {col}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {deployments.map((dep) => {
+              const isExpanded = expandedId === dep.id;
+              const isFailed = dep.status === 'failed';
 
-                {isExpanded && (
-                  <ExpandedRow
-                    key={`expanded-${dep.id}`}
-                    deploymentId={dep.id}
-                    onClose={() => setExpandedId(null)}
-                  />
-                )}
-              </>
-            );
-          })}
-        </tbody>
-      </table>
+              return (
+                <>
+                  <tr
+                    key={dep.id}
+                    id={`deployment-row-${dep.id.slice(0, 8)}`}
+                    onClick={() => toggleRow(dep.id)}
+                    className={`cursor-pointer transition-colors duration-150 ${
+                      isFailed
+                        ? 'bg-red-50/30 hover:bg-red-50/60'
+                        : isExpanded
+                        ? 'bg-slate-50/80'
+                        : 'hover:bg-slate-50/60'
+                    }`}
+                  >
+                    {/* ID */}
+                    <td className="px-6 py-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                      {shortId(dep.id)}
+                    </td>
+                    {/* Commit */}
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <CommitPill hash={dep.commit_hash} status={dep.status} />
+                    </td>
+                    {/* Status */}
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <StatusBadge status={dep.status} />
+                    </td>
+                    {/* Timestamp */}
+                    <td className="px-6 py-4 text-xs text-slate-600 whitespace-nowrap font-medium">
+                      {formatTimestamp(dep.started_at)}
+                    </td>
+                    {/* Duration */}
+                    <td className="px-6 py-4 text-xs text-slate-900 font-medium whitespace-nowrap">
+                      {dep.status === 'running' ? (
+                        <div className="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="h-full w-2/3 bg-emerald-600 rounded-full animate-pulse" />
+                        </div>
+                      ) : (
+                        formatDuration(dep.duration_ms)
+                      )}
+                    </td>
+                    {/* Expand button */}
+                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleRow(dep.id);
+                        }}
+                        title={isExpanded ? 'Collapse' : 'Expand'}
+                        className="p-1 text-slate-400 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition-all cursor-pointer"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-xl transition-transform duration-200 ${
+                            isExpanded ? 'rotate-180 text-emerald-700' : ''
+                          }`}
+                        >
+                          expand_more
+                        </span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  {isExpanded && (
+                    <ExpandedRow
+                      key={`expanded-${dep.id}`}
+                      deploymentId={dep.id}
+                      onClose={() => setExpandedId(null)}
+                    />
+                  )}
+                </>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {/* Footer pagination hint */}
-      <div style={{
-        padding: '12px 24px',
-        borderTop: '1px solid var(--color-outline-variant)',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        background: 'var(--color-surface-container-lowest)',
-      }}>
-        <span style={{ fontSize: 13, color: 'var(--color-on-surface-variant)' }}>
+      <div className="px-6 py-3 border-t border-slate-200 flex items-center justify-between bg-slate-50/50">
+        <span className="text-xs font-medium text-slate-500">
           Showing {deployments.length} deployment{deployments.length !== 1 ? 's' : ''}
         </span>
-        <span style={{ fontSize: 12, color: 'var(--color-on-surface-variant)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span className="material-symbols-outlined animate-pulse-soft" style={{ fontSize: 14, color: 'var(--color-primary)' }}>
+        <span className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-sm text-emerald-600 animate-spin">
             refresh
           </span>
           Auto-refreshes every 10s

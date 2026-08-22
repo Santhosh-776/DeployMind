@@ -1,4 +1,4 @@
-import type { Deployment, DeploymentDetail, DeploymentStatus } from './types';
+import type { Deployment, DeploymentDetail, DeploymentStatus, ProjectConfig } from './types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
@@ -14,6 +14,17 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export async function getProjectConfig(): Promise<ProjectConfig> {
+  return apiFetch<ProjectConfig>('/config');
+}
+
+export async function setProjectConfig(repoUrl: string | null, branch: string = 'main'): Promise<{ message: string; config: ProjectConfig }> {
+  return apiFetch('/config', {
+    method: 'POST',
+    body: JSON.stringify({ repo_url: repoUrl, branch }),
+  });
+}
+
 export async function getDeployments(): Promise<Deployment[]> {
   const data = await apiFetch<{ deployments: Deployment[] }>('/deployments');
   return data.deployments;
@@ -23,10 +34,10 @@ export async function getDeployment(id: string): Promise<DeploymentDetail> {
   return apiFetch<DeploymentDetail>(`/deployments/${id}`);
 }
 
-export async function triggerDeploy(commitHash: string): Promise<{ message: string }> {
+export async function triggerDeploy(repoUrl?: string): Promise<{ message: string }> {
   return apiFetch('/deploy', {
     method: 'POST',
-    body: JSON.stringify({ commit_hash: commitHash }),
+    body: JSON.stringify(repoUrl ? { repo_url: repoUrl } : {}),
   });
 }
 

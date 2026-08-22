@@ -8,6 +8,7 @@ import { testConnection } from './db/client';
 import deployRouter from './routes/deploy';
 import deploymentsRouter from './routes/deployments';
 import webhookRouter from './routes/webhook';
+import configRouter from './routes/config';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -32,6 +33,7 @@ app.get('/health', (_req, res) => {
 app.use('/deploy', deployRouter);
 app.use('/deployments', deploymentsRouter);
 app.use('/webhook', webhookRouter);
+app.use('/config', configRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });

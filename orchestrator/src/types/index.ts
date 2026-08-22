@@ -42,6 +42,13 @@ export interface Analysis {
 
 export interface TriggerDeployRequest {
   commit_hash?: string;
+  repo_url?: string;
+}
+
+export interface ProjectConfig {
+  repo_url: string | null;
+  branch: string;
+  updated_at: string;
 }
 
 export interface DeploymentDetail extends Deployment {

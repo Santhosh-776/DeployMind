@@ -9,53 +9,22 @@ interface StatCardProps {
 
 export default function StatCard({ label, value, icon, trend, accent, aiLabel }: StatCardProps) {
   return (
-    <div style={{
-      background: 'var(--color-surface-container-lowest)',
-      border: `1px solid var(--color-outline-variant)`,
-      borderLeft: accent ? '4px solid var(--color-primary)' : undefined,
-      borderRadius: 12,
-      padding: '16px 20px',
-      boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
-    }}>
-      <div style={{
-        fontSize: 11,
-        fontWeight: 600,
-        letterSpacing: '0.06em',
-        color: 'var(--color-on-surface-variant)',
-        marginBottom: 8,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        textTransform: 'uppercase',
-      }}>
+    <div className={`bg-white border border-emerald-950/10 rounded-2xl p-5 shadow-xs transition-all hover:shadow-sm ${accent ? 'border-l-4 border-l-emerald-600' : ''}`}>
+      <div className="text-[11px] font-bold tracking-wider text-slate-500 uppercase mb-2 flex items-center gap-1.5">
         {label}
         {aiLabel && (
-          <span className="material-symbols-filled" style={{
-            fontSize: 14,
-            color: 'var(--color-primary)',
-          }}>
+          <span className="material-symbols-filled text-sm text-emerald-600">
             auto_awesome
           </span>
         )}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{
-          fontSize: 24,
-          fontWeight: 700,
-          color: 'var(--color-on-surface)',
-          lineHeight: 1,
-        }}>
+      <div className="flex items-center gap-2.5">
+        <span className="text-2xl font-black text-slate-900 tracking-tight leading-none">
           {value}
         </span>
         {trend && (
-          <span style={{
-            fontSize: 12,
-            color: 'var(--color-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 2,
-          }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
+          <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full flex items-center gap-0.5">
+            <span className="material-symbols-outlined text-xs">
               arrow_upward
             </span>
             {trend}

@@ -1,11 +1,18 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import type { Deployment } from '@/lib/types';
-import { getDeployments, formatDuration } from '@/lib/api';
+import { getDeployments, getProjectConfig, formatDuration } from '@/lib/api';
+import type { Deployment, ProjectConfig } from '@/lib/types';
 import Header from '@/components/Header';
 import StatCard from '@/components/StatCard';
 import DeploymentsTable from '@/components/DeploymentsTable';
+
+function formatRepoName(url: string | null): string {
+  if (!url) return '';
+  const match = url.match(/github\.com\/([^\/]+\/[^\/\.]+)/i);
+  if (match) return match[1];
+  return url.replace(/^https?:\/\//, '').replace(/\.git$/, '');
+}
 
 const REFRESH_INTERVAL_MS = 10_000;
 
@@ -24,21 +31,11 @@ function computeStats(deployments: Deployment[]) {
 
 function SkeletonTable() {
   return (
-    <div style={{
-      background: 'var(--color-surface-container-lowest)',
-      border: '1px solid var(--color-outline-variant)',
-      borderRadius: 12,
-      overflow: 'hidden',
-    }}>
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
       {[...Array(4)].map((_, i) => (
-        <div key={i} style={{
-          padding: '16px 24px',
-          display: 'flex',
-          gap: 24,
-          borderBottom: '1px solid var(--color-outline-variant)',
-        }}>
+        <div key={i} className="px-6 py-4 flex gap-6 border-b border-slate-100">
           {[120, 80, 100, 140, 60, 40].map((w, j) => (
-            <div key={j} className="skeleton" style={{ height: 20, width: w, borderRadius: 6 }} />
+            <div key={j} className="h-5 bg-slate-200 animate-pulse rounded-md" style={{ width: w }} />
           ))}
         </div>
       ))}
@@ -48,14 +45,19 @@ function SkeletonTable() {
 
 export default function DashboardPage() {
   const [deployments, setDeployments] = useState<Deployment[]>([]);
+  const [config, setConfig] = useState<ProjectConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const fetchDeployments = useCallback(async () => {
     try {
-      const data = await getDeployments();
-      setDeployments(data);
+      const [deployData, configData] = await Promise.all([
+        getDeployments(),
+        getProjectConfig().catch(() => null),
+      ]);
+      setDeployments(deployData);
+      if (configData) setConfig(configData);
       setLastUpdated(new Date());
       setError(null);
     } catch (err: any) {
@@ -76,34 +78,23 @@ export default function DashboardPage() {
 
   const { total, healthScore, avgDurationMs } = computeStats(deployments);
   const hasRunning = deployments.some(d => d.status === 'running');
+  const activeRepo = config?.repo_url ? formatRepoName(config.repo_url) : 'Target Microservice';
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header />
 
-      <main style={{
-        flex: 1,
-        maxWidth: 1440,
-        margin: '0 auto',
-        padding: '32px 24px',
-        width: '100%',
-      }}>
+      <main className="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
         {/* Page title */}
-        <div style={{ marginBottom: 24 }}>
-          <h1 style={{
-            fontSize: 28,
-            fontWeight: 700,
-            letterSpacing: '-0.01em',
-            color: 'var(--color-on-surface)',
-            marginBottom: 4,
-          }}>
+        <div className="mb-6">
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 mb-1">
             Cluster Activity
           </h1>
-          <p style={{ fontSize: 15, color: 'var(--color-on-surface-variant)' }}>
+          <p className="text-sm text-slate-500 font-medium">
             Monitoring production deployments for{' '}
-            <strong style={{ color: 'var(--color-primary)' }}>Main-Cluster-V2</strong>
+            <strong className="text-emerald-700 font-mono font-bold">{activeRepo}</strong>
             {lastUpdated && (
-              <span style={{ marginLeft: 16, fontSize: 12, opacity: 0.7 }}>
+              <span className="ml-3 text-xs text-slate-400 font-normal">
                 Last updated: {lastUpdated.toLocaleTimeString()}
               </span>
             )}
@@ -111,12 +102,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Stats bar */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
-          gap: 16,
-          marginBottom: 24,
-        }}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <StatCard
             label="Health Score"
             value={loading ? '—' : `${healthScore}%`}
@@ -140,18 +126,8 @@ export default function DashboardPage() {
 
         {/* Error state */}
         {error && (
-          <div style={{
-            background: 'var(--color-error-container)',
-            color: 'var(--color-on-error-container)',
-            padding: '12px 20px',
-            borderRadius: 8,
-            marginBottom: 16,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            fontSize: 14,
-          }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>warning</span>
+          <div className="bg-red-50 border border-red-200 text-red-700 px-5 py-3.5 rounded-xl mb-4 flex items-center gap-2.5 text-xs font-medium">
+            <span className="material-symbols-outlined text-lg text-red-600">warning</span>
             Cannot reach orchestrator API: {error}. Make sure the orchestrator service is running on port 4000.
           </div>
         )}
@@ -163,26 +139,12 @@ export default function DashboardPage() {
       </main>
 
       {/* Footer */}
-      <footer style={{
-        maxWidth: 1440,
-        margin: '0 auto',
-        padding: '24px',
-        borderTop: '1px solid var(--color-outline-variant)',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        color: 'var(--color-on-surface-variant)',
-        fontSize: 13,
-        width: '100%',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-          <span style={{ fontWeight: 700, color: 'var(--color-on-surface)' }}>DeployMind</span>
-          <div style={{ display: 'flex', gap: 16 }}>
+      <footer className="max-w-7xl mx-auto px-6 py-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 font-medium w-full">
+        <div className="flex items-center gap-6">
+          <span className="font-bold text-slate-800">DeployMind</span>
+          <div className="flex gap-4">
             {['Docs', 'Status', 'Security'].map(link => (
-              <a key={link} href="#" style={{ color: 'inherit', textDecoration: 'none' }}
-                onMouseEnter={e => (e.target as HTMLElement).style.color = 'var(--color-primary)'}
-                onMouseLeave={e => (e.target as HTMLElement).style.color = 'var(--color-on-surface-variant)'}
-              >
+              <a key={link} href="#" className="hover:text-emerald-700 transition-colors">
                 {link}
               </a>
             ))}

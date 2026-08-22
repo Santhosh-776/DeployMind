@@ -6,99 +6,72 @@ import { getDeployment, formatDuration, formatTimestamp, shortId, shortCommit } 
 import type { DeploymentDetail, DeploymentLog, Severity } from '@/lib/types';
 import Header from '@/components/Header';
 
-// ── Severity badge colours ──────────────────────────────────────────────────
-const SEVERITY_STYLES: Record<Severity, { bg: string; color: string; label: string }> = {
-  low:      { bg: '#1a2e1a', color: '#4caf50', label: 'LOW' },
-  medium:   { bg: '#2e2a1a', color: '#ff9800', label: 'MEDIUM' },
-  high:     { bg: '#2e1a1a', color: '#f44336', label: 'HIGH' },
-  critical: { bg: '#3e0000', color: '#ff1744', label: 'CRITICAL' },
+const SEVERITY_CONFIG: Record<Severity, { bg: string; text: string; border: string; label: string }> = {
+  low:      { bg: 'bg-emerald-500/10', text: 'text-emerald-400', border: 'border-emerald-500/30', label: 'LOW' },
+  medium:   { bg: 'bg-amber-500/10',   text: 'text-amber-400',   border: 'border-amber-500/30',   label: 'MEDIUM' },
+  high:     { bg: 'bg-red-500/10',     text: 'text-red-400',     border: 'border-red-500/30',     label: 'HIGH' },
+  critical: { bg: 'bg-rose-600/15',    text: 'text-rose-400',    border: 'border-rose-500/40',    label: 'CRITICAL' },
 };
 
-const STATUS_COLOURS: Record<string, string> = {
-  success: '#4caf50',
-  failed:  '#f44336',
-  running: '#2196f3',
-  pending: '#9e9e9e',
+const STATUS_CONFIG: Record<string, { bg: string; text: string; border: string }> = {
+  success: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
+  failed:  { bg: 'bg-red-50',     text: 'text-red-700',     border: 'border-red-200' },
+  running: { bg: 'bg-cyan-50',    text: 'text-cyan-700',    border: 'border-cyan-200' },
+  pending: { bg: 'bg-slate-100', text: 'text-slate-600',   border: 'border-slate-200' },
 };
-
-// ── Small reusable components ───────────────────────────────────────────────
 
 function SectionCard({ title, icon, children }: {
   title: string; icon: string; children: React.ReactNode;
 }) {
   return (
-    <div style={{
-      background: 'var(--color-surface-container-lowest)',
-      border: '1px solid var(--color-outline-variant)',
-      borderRadius: 12,
-      overflow: 'hidden',
-      marginBottom: 20,
-    }}>
-      <div style={{
-        padding: '14px 20px',
-        borderBottom: '1px solid var(--color-outline-variant)',
-        display: 'flex', alignItems: 'center', gap: 10,
-        background: 'var(--color-surface-container)',
-      }}>
-        <span className="material-symbols-outlined" style={{ fontSize: 18, color: 'var(--color-primary)' }}>
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs mb-6">
+      <div className="px-5 py-3.5 border-b border-slate-200 flex items-center gap-2.5 bg-slate-50/80">
+        <span className="material-symbols-outlined text-lg text-emerald-700">
           {icon}
         </span>
-        <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '0.02em', color: 'var(--color-on-surface)' }}>
+        <span className="font-bold text-xs tracking-wider text-slate-700 uppercase">
           {title}
         </span>
       </div>
-      <div style={{ padding: 20 }}>
+      <div className="p-5">
         {children}
       </div>
     </div>
   );
 }
 
-/**
- * CodeDiffBlock — renders suggested_fix with "diff-style" colouring.
- *
- * Lines starting with "+" → green (addition)
- * Lines starting with "-" → red  (removal)
- * Lines starting with a digit + "." → numbered step (accent)
- * All other lines → normal monospace
- */
 function CodeDiffBlock({ text }: { text: string }) {
   const lines = text.split('\n');
 
   return (
-    <pre style={{
-      fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
-      fontSize: 13,
-      lineHeight: 1.7,
-      margin: 0,
-      padding: 0,
-      overflowX: 'auto',
-      whiteSpace: 'pre-wrap',
-      wordBreak: 'break-word',
-    }}>
+    <pre className="font-mono text-xs leading-relaxed m-0 p-0 overflow-x-auto whitespace-pre-wrap break-words">
       {lines.map((line, i) => {
-        let color = 'var(--color-on-surface-variant)';
-        let bg = 'transparent';
+        let textColor = 'text-slate-300';
+        let bgColor = 'bg-transparent';
         let prefix = '';
 
         if (line.startsWith('+')) {
-          color = '#4caf50'; bg = 'rgba(76,175,80,0.08)'; prefix = '+';
+          textColor = 'text-emerald-400 font-medium';
+          bgColor = 'bg-emerald-500/10';
+          prefix = '+';
           line = line.slice(1);
         } else if (line.startsWith('-')) {
-          color = '#f44336'; bg = 'rgba(244,67,54,0.08)'; prefix = '-';
+          textColor = 'text-red-400 font-medium';
+          bgColor = 'bg-red-500/10';
+          prefix = '-';
           line = line.slice(1);
         } else if (/^\d+\./.test(line)) {
-          color = 'var(--color-primary)';
+          textColor = 'text-emerald-400 font-bold';
         }
 
         return (
-          <div key={i} style={{ display: 'flex', background: bg, borderRadius: 3, paddingLeft: 4 }}>
+          <div key={i} className={`flex rounded-sm px-1 py-0.5 ${bgColor}`}>
             {prefix && (
-              <span style={{ color, width: 16, flexShrink: 0, userSelect: 'none', fontWeight: 700 }}>
+              <span className={`${textColor} w-4 shrink-0 select-none font-bold`}>
                 {prefix}
               </span>
             )}
-            <span style={{ color }}>{line}</span>
+            <span className={textColor}>{line}</span>
           </div>
         );
       })}
@@ -106,39 +79,24 @@ function CodeDiffBlock({ text }: { text: string }) {
   );
 }
 
-/** Log viewer — shows build / runtime / error log content */
 function LogBlock({ logs, type }: { logs: DeploymentLog[]; type: string }) {
   const filtered = logs.filter(l => l.type === type);
-  if (filtered.length === 0) return <p style={{ color: 'var(--color-on-surface-variant)', fontSize: 13 }}>No {type} logs.</p>;
+  if (filtered.length === 0) return <p className="text-xs text-slate-400 italic">No {type} logs captured for this deployment.</p>;
 
   return (
-    <pre style={{
-      background: '#0d1117',
-      color: '#c9d1d9',
-      borderRadius: 8,
-      padding: 16,
-      fontSize: 12,
-      lineHeight: 1.6,
-      overflowX: 'auto',
-      whiteSpace: 'pre-wrap',
-      wordBreak: 'break-word',
-      maxHeight: 360,
-      overflowY: 'auto',
-      margin: 0,
-    }}>
+    <pre className="bg-slate-950 text-slate-100 rounded-xl p-4 font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap break-words max-h-96 overflow-y-auto m-0 border border-slate-800 shadow-inner">
       {filtered.map(l => l.content).join('\n')}
     </pre>
   );
 }
 
-// ── Main page ───────────────────────────────────────────────────────────────
 export default function DeploymentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
-  const [detail, setDetail]   = useState<DeploymentDetail | null>(null);
+  const [detail, setDetail] = useState<DeploymentDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -149,129 +107,108 @@ export default function DeploymentDetailPage() {
   }, [id]);
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header />
-      <main style={{ flex: 1, maxWidth: 1000, margin: '0 auto', padding: '32px 24px', width: '100%' }}>
-        <div style={{ color: 'var(--color-on-surface-variant)', fontSize: 15 }}>Loading deployment…</div>
+      <main className="flex-1 max-w-5xl mx-auto px-6 py-8 w-full flex items-center justify-center">
+        <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+          <span className="material-symbols-outlined text-lg animate-spin text-emerald-600">progress_activity</span>
+          Loading deployment details…
+        </div>
       </main>
     </div>
   );
 
   if (error || !detail) return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header />
-      <main style={{ flex: 1, maxWidth: 1000, margin: '0 auto', padding: '32px 24px', width: '100%' }}>
-        <div style={{ color: 'var(--color-error)', fontSize: 15 }}>{error ?? 'Deployment not found.'}</div>
+      <main className="flex-1 max-w-5xl mx-auto px-6 py-8 w-full">
+        <div className="p-4 bg-red-50 text-red-700 border border-red-200 rounded-xl text-sm font-medium">
+          {error ?? 'Deployment not found.'}
+        </div>
       </main>
     </div>
   );
 
-  const statusColor  = STATUS_COLOURS[detail.status] ?? '#9e9e9e';
-  const severity     = detail.analysis?.severity;
-  const severityStyle = severity ? SEVERITY_STYLES[severity] : null;
-  const hasAnalysis  = !!detail.analysis;
+  const statusCfg = STATUS_CONFIG[detail.status] ?? STATUS_CONFIG.pending;
+  const severity = detail.analysis?.severity;
+  const severityCfg = severity ? SEVERITY_CONFIG[severity] : null;
+  const hasAnalysis = !!detail.analysis;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header />
 
-      <main style={{ flex: 1, maxWidth: 1000, margin: '0 auto', padding: '32px 24px', width: '100%' }}>
-
-        {/* ── Back button ── */}
+      <main className="flex-1 max-w-5xl mx-auto px-6 py-8 w-full">
+        {/* Back button */}
         <button
           id="btn-back"
           onClick={() => router.push('/')}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6,
-            background: 'none', border: 'none', cursor: 'pointer',
-            color: 'var(--color-on-surface-variant)', fontSize: 14, marginBottom: 24, padding: 0,
-          }}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-emerald-700 mb-6 transition-colors cursor-pointer"
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>arrow_back</span>
-          Back to dashboard
+          <span className="material-symbols-outlined text-base">arrow_back</span>
+          Back to Dashboard
         </button>
 
-        {/* ── Header row ── */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, flexWrap: 'wrap', gap: 12 }}>
+        {/* Header row */}
+        <div className="flex items-start justify-between mb-8 flex-wrap gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
           <div>
-            <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-on-surface)', marginBottom: 6 }}>
-              Deployment {shortId(detail.id)}
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight mb-2">
+              Deployment <span className="font-mono text-emerald-700">{shortId(detail.id)}</span>
             </h1>
-            <div style={{ display: 'flex', gap: 16, fontSize: 13, color: 'var(--color-on-surface-variant)', flexWrap: 'wrap' }}>
-              <span>Commit: <code style={{ color: 'var(--color-primary)' }}>{shortCommit(detail.commit_hash)}</code></span>
-              <span>Started: {formatTimestamp(detail.started_at)}</span>
-              <span>Duration: {formatDuration(detail.duration_ms)}</span>
+            <div className="flex gap-4 text-xs font-medium text-slate-500 flex-wrap">
+              <span>Commit: <code className="text-slate-800 font-bold bg-slate-100 px-2 py-0.5 rounded-sm">{shortCommit(detail.commit_hash)}</code></span>
+              <span>Started: <span className="text-slate-700">{formatTimestamp(detail.started_at)}</span></span>
+              <span>Duration: <span className="text-slate-700">{formatDuration(detail.duration_ms)}</span></span>
             </div>
           </div>
 
           {/* Status pill */}
-          <div style={{
-            padding: '6px 18px', borderRadius: 20,
-            background: `${statusColor}22`,
-            border: `1px solid ${statusColor}66`,
-            color: statusColor,
-            fontWeight: 700, fontSize: 13, letterSpacing: '0.05em',
-            textTransform: 'uppercase',
-          }}>
+          <div className={`px-4 py-1.5 rounded-full border ${statusCfg.bg} ${statusCfg.text} ${statusCfg.border} font-bold text-xs tracking-wider uppercase shadow-2xs`}>
             {detail.status}
           </div>
         </div>
 
-        {/* ── AI Analysis (only shown on failure) ── */}
+        {/* AI Analysis (Failure) */}
         {hasAnalysis && (
           <SectionCard title="AI Root Cause Analysis" icon="psychology">
-            {/* Severity badge */}
-            {severityStyle && (
-              <div style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                background: severityStyle.bg,
-                border: `1px solid ${severityStyle.color}55`,
-                color: severityStyle.color,
-                borderRadius: 8, padding: '6px 14px', marginBottom: 20,
-                fontWeight: 700, fontSize: 12, letterSpacing: '0.08em',
-              }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>warning</span>
-                SEVERITY: {severityStyle.label}
+            {severityCfg && (
+              <div className={`inline-flex items-center gap-1.5 ${severityCfg.bg} border ${severityCfg.border} ${severityCfg.text} rounded-full px-3 py-1 mb-4 text-[11px] font-bold tracking-wider`}>
+                <span className="material-symbols-outlined text-xs">warning</span>
+                SEVERITY: {severityCfg.label}
               </div>
             )}
 
             {/* Root cause */}
-            <div style={{ marginBottom: 20 }}>
-              <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
+            <div className="mb-4">
+              <p className="text-[11px] font-bold tracking-wider uppercase text-slate-500 mb-2">
                 Root Cause
               </p>
-              <p style={{ fontSize: 14, color: 'var(--color-on-surface)', lineHeight: 1.7 }}>
+              <p className="text-xs leading-relaxed text-slate-800 p-3 bg-slate-50 rounded-xl border-l-3 border-emerald-600 m-0">
                 {detail.analysis!.root_cause}
               </p>
             </div>
 
-            {/* Suggested fix — rendered as code diff */}
+            {/* Suggested fix */}
             <div>
-              <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
+              <p className="text-[11px] font-bold tracking-wider uppercase text-slate-500 mb-2">
                 Suggested Fix
               </p>
-              <div style={{
-                background: '#0d1117',
-                border: '1px solid var(--color-outline-variant)',
-                borderRadius: 8,
-                padding: '14px 16px',
-              }}>
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 shadow-inner">
                 <CodeDiffBlock text={detail.analysis!.suggested_fix ?? ''} />
               </div>
             </div>
           </SectionCard>
         )}
 
-        {/* ── Build Logs ── */}
+        {/* Build Logs */}
         <SectionCard title="Build Logs" icon="build">
           <LogBlock logs={detail.logs} type="build" />
         </SectionCard>
 
-        {/* ── Runtime Logs ── */}
+        {/* Runtime Logs */}
         <SectionCard title="Runtime Logs" icon="terminal">
           <LogBlock logs={detail.logs} type="runtime" />
         </SectionCard>
-
       </main>
     </div>
   );

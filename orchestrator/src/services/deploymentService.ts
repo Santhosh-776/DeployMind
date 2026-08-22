@@ -2,29 +2,59 @@ import { query, queryOne } from '../db/client';
 import * as gitService from './gitService';
 import * as dockerService from './dockerService';
 import { analyzeFailure } from './aiService';
-import type { Deployment, DeploymentStatus } from '../types';
+import type { Deployment, DeploymentStatus, ProjectConfig } from '../types';
+
+let activeRepoUrl: string | null = process.env.TARGET_REPO_URL || null;
+let activeBranch: string = 'main';
+
+export function getActiveProjectConfig(): ProjectConfig {
+  return {
+    repo_url: activeRepoUrl,
+    branch: activeBranch,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function setActiveProjectConfig(repoUrl: string | null, branch: string = 'main'): ProjectConfig {
+  activeRepoUrl = repoUrl ? repoUrl.trim() : null;
+  activeBranch = branch || 'main';
+  console.log(`[Config] Active repository updated to: ${activeRepoUrl || '(none)'} (branch: ${activeBranch})`);
+  return getActiveProjectConfig();
+}
 
 /**
  * Core deployment orchestration logic.
  * Creates a deployment record, runs git pull → docker build → docker run,
  * calls AI analysis on failure, and updates the record with final status.
  */
-export async function runDeployment(commitHashOverride?: string): Promise<string> {
+export async function runDeployment(
+  commitHashOverride?: string,
+  repoUrlOverride?: string
+): Promise<string> {
+  if (repoUrlOverride) {
+    setActiveProjectConfig(repoUrlOverride);
+  }
+
+  const targetRepoUrl = repoUrlOverride || activeRepoUrl || undefined;
+
   // 1. Create deployment record
   const [deployment] = await query<Deployment>(
     `INSERT INTO deployments (status) VALUES ('running') RETURNING *`
   );
   const deploymentId = deployment.id;
   console.log(`\n[Deploy] ━━━ Starting deployment ${deploymentId} ━━━`);
+  if (targetRepoUrl) {
+    console.log(`[Deploy] Target Repository: ${targetRepoUrl} (branch: ${activeBranch})`);
+  }
 
   try {
     // 2. Git pull / clone target repo
-    console.log('[Deploy] Step 1/3 — Git pull');
+    console.log('[Deploy] Step 1/3 — Git pull / clone');
     let commitHash = commitHashOverride;
     let gitOutput = '';
 
     try {
-      const gitResult = await gitService.pullRepo();
+      const gitResult = await gitService.pullRepo(targetRepoUrl, activeBranch);
       commitHash = commitHashOverride || gitResult.commitHash;
       gitOutput = gitResult.output;
 
@@ -33,9 +63,26 @@ export async function runDeployment(commitHashOverride?: string): Promise<string
         [commitHash, deploymentId]
       );
     } catch (gitErr: any) {
+      const gitErrorLog = `[Git Operation Error]\n${gitErr.message}`;
+      console.error(`[Deploy] Git operation failed:`, gitErr.message);
+
+      // Save git error to logs
+      await query(
+        `INSERT INTO logs (deployment_id, type, content) VALUES ($1, 'build', $2)`,
+        [deploymentId, gitErrorLog]
+      );
+
+      // Trigger AI Analysis for git failure
+      try {
+        console.log('[Deploy] Git failure — requesting AI analysis...');
+        await analyzeFailure(deploymentId, gitErrorLog, 'build');
+      } catch (aiErr: any) {
+        console.error('[Deploy] Failed to generate AI analysis for git error:', aiErr.message);
+      }
+
       return await failDeployment(
         deploymentId,
-        `Git operation failed: ${gitErr.message}`,
+        gitErrorLog,
         'build',
         deployment.started_at
       );

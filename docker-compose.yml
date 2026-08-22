@@ -40,8 +40,8 @@ services:
     volumes:
       # Mount Docker socket so orchestrator can run docker commands on the host
       - /var/run/docker.sock:/var/run/docker.sock
-      # Shared volume for local target-app source (dev mode)
-      - ./target-app:/app/target:ro
+      # Shared volume for target-app source
+      - ./target-app:/app/target
     ports:
       - "4000:4000"
     depends_on:

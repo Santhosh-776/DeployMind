@@ -34,3 +34,9 @@ export interface DeploymentDetail extends Deployment {
   logs: DeploymentLog[];
   analysis: Analysis | null;
 }
+
+export interface ProjectConfig {
+  repo_url: string | null;
+  branch: string;
+  updated_at: string;
+}
