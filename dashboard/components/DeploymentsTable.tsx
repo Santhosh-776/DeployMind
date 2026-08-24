@@ -52,24 +52,75 @@ function ExpandedRow({ deploymentId, onClose }: { deploymentId: string; onClose:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
-    setLoading(true);
-    setError(null);
-
+  const fetchDetail = () => {
     getDeployment(deploymentId)
       .then((data) => {
-        if (mounted) setDetail(data);
+        setDetail(data);
       })
       .catch((e) => {
-        if (mounted) setError(e.message);
+        setError(e.message);
       })
       .finally(() => {
-        if (mounted) setLoading(false);
+        setLoading(false);
       });
+  };
+
+  useEffect(() => {
+    fetchDetail();
+
+    // Listen to real-time log chunks via SSE
+    const eventSource = new EventSource('/api/events');
+
+    eventSource.addEventListener('deployment:log', (e: MessageEvent) => {
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.deployment_id === deploymentId) {
+          setDetail((prev) => {
+            if (!prev) return prev;
+            const existingLogIdx = prev.logs.findIndex((l) => l.type === payload.type);
+            if (existingLogIdx >= 0) {
+              const updatedLogs = [...prev.logs];
+              updatedLogs[existingLogIdx] = {
+                ...updatedLogs[existingLogIdx],
+                content: (updatedLogs[existingLogIdx].content || '') + payload.chunk,
+              };
+              return { ...prev, logs: updatedLogs };
+            } else {
+              return {
+                ...prev,
+                logs: [
+                  ...prev.logs,
+                  {
+                    id: String(Date.now()),
+                    deployment_id: deploymentId,
+                    type: payload.type,
+                    content: payload.chunk,
+                    created_at: new Date().toISOString(),
+                  },
+                ],
+              };
+            }
+          });
+        }
+      } catch (err) {
+        console.error('[SSE] Error handling deployment:log event', err);
+      }
+    });
+
+    eventSource.addEventListener('deployment:completed', (e: MessageEvent) => {
+      try {
+        const completed = JSON.parse(e.data);
+        if (completed.id === deploymentId) {
+          // Re-fetch full details to load final logs & AI analysis
+          fetchDetail();
+        }
+      } catch (err) {
+        console.error('[SSE] Error handling deployment:completed event', err);
+      }
+    });
 
     return () => {
-      mounted = false;
+      eventSource.close();
     };
   }, [deploymentId]);
 
@@ -240,16 +291,14 @@ export default function DeploymentsTable({ deployments }: DeploymentsTableProps)
         </table>
       </div>
 
-      {/* Footer pagination hint */}
+      {/* Footer live status bar */}
       <div className="px-6 py-3 border-t border-slate-200 flex items-center justify-between bg-slate-50/50">
         <span className="text-xs font-medium text-slate-500">
           Showing {deployments.length} deployment{deployments.length !== 1 ? 's' : ''}
         </span>
-        <span className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
-          <span className="material-symbols-outlined text-sm text-emerald-600 animate-spin">
-            refresh
-          </span>
-          Auto-refreshes every 10s
+        <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          Live event stream active
         </span>
       </div>
     </div>

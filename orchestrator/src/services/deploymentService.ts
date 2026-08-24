@@ -2,6 +2,7 @@ import { query, queryOne } from '../db/client';
 import * as gitService from './gitService';
 import * as dockerService from './dockerService';
 import { analyzeFailure } from './aiService';
+import { broadcastEvent } from './eventService';
 import type { Deployment, DeploymentStatus, ProjectConfig } from '../types';
 
 let activeRepoUrl: string | null = process.env.TARGET_REPO_URL || null;
@@ -19,7 +20,9 @@ export function setActiveProjectConfig(repoUrl: string | null, branch: string = 
   activeRepoUrl = repoUrl ? repoUrl.trim() : null;
   activeBranch = branch || 'main';
   console.log(`[Config] Active repository updated to: ${activeRepoUrl || '(none)'} (branch: ${activeBranch})`);
-  return getActiveProjectConfig();
+  const config = getActiveProjectConfig();
+  broadcastEvent('config:updated', config);
+  return config;
 }
 
 /**
@@ -47,9 +50,13 @@ export async function runDeployment(
     console.log(`[Deploy] Target Repository: ${targetRepoUrl} (branch: ${activeBranch})`);
   }
 
+  broadcastEvent('deployment:created', deployment);
+
   try {
     // 2. Git pull / clone target repo
     console.log('[Deploy] Step 1/3 — Git pull / clone');
+    broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'build', chunk: `[DeployMind] Step 1/3 — Fetching repository (${targetRepoUrl || 'local target'})...\n` });
+
     let commitHash = commitHashOverride;
     let gitOutput = '';
 
@@ -62,6 +69,13 @@ export async function runDeployment(
         `UPDATE deployments SET commit_hash = $1 WHERE id = $2`,
         [commitHash, deploymentId]
       );
+
+      broadcastEvent('deployment:updated', {
+        id: deploymentId,
+        commit_hash: commitHash,
+        status: 'running',
+      });
+      broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'build', chunk: `[Git] Latest commit: ${commitHash}\n` });
     } catch (gitErr: any) {
       const gitErrorLog = `[Git Operation Error]\n${gitErr.message}`;
       console.error(`[Deploy] Git operation failed:`, gitErr.message);
@@ -90,6 +104,7 @@ export async function runDeployment(
 
     // 3. Docker build
     console.log('[Deploy] Step 2/3 — Docker build');
+    broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'build', chunk: `\n[DeployMind] Step 2/3 — Building Docker image...\n` });
     const buildResult = await dockerService.buildImage(deploymentId);
 
     if (!buildResult.success) {
@@ -105,6 +120,7 @@ export async function runDeployment(
 
     // 4. Stop old container, run new one
     console.log('[Deploy] Step 3/3 — Docker run');
+    broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'runtime', chunk: `\n[DeployMind] Step 3/3 — Launching container...\n` });
     await dockerService.stopContainer();
     const runResult = await dockerService.runContainer(deploymentId);
 
@@ -121,22 +137,25 @@ export async function runDeployment(
 
     // 5. Success
     const duration = Date.now() - new Date(deployment.started_at).getTime();
-    await query(
+    const [updated] = await query<Deployment>(
       `UPDATE deployments
        SET status = 'success', finished_at = NOW(), duration_ms = $1
-       WHERE id = $2`,
+       WHERE id = $2
+       RETURNING *`,
       [duration, deploymentId]
     );
 
     console.log(`[Deploy] ✓ Deployment ${deploymentId} succeeded in ${duration}ms`);
+    broadcastEvent('deployment:completed', updated);
     return deploymentId;
 
   } catch (err: any) {
     console.error(`[Deploy] Unexpected error in deployment ${deploymentId}:`, err);
-    await query(
-      `UPDATE deployments SET status = 'failed', finished_at = NOW() WHERE id = $1`,
+    const [failed] = await query<Deployment>(
+      `UPDATE deployments SET status = 'failed', finished_at = NOW() WHERE id = $1 RETURNING *`,
       [deploymentId]
     );
+    broadcastEvent('deployment:completed', failed);
     throw err;
   }
 }
@@ -148,12 +167,14 @@ async function failDeployment(
   startedAt: string
 ): Promise<string> {
   const duration = Date.now() - new Date(startedAt).getTime();
-  await query(
+  const [failed] = await query<Deployment>(
     `UPDATE deployments
      SET status = 'failed', finished_at = NOW(), duration_ms = $1
-     WHERE id = $2`,
+     WHERE id = $2
+     RETURNING *`,
     [duration, deploymentId]
   );
   console.log(`[Deploy] ✗ Deployment ${deploymentId} failed after ${duration}ms`);
+  broadcastEvent('deployment:completed', failed);
   return deploymentId;
 }

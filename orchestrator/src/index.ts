@@ -9,6 +9,7 @@ import deployRouter from './routes/deploy';
 import deploymentsRouter from './routes/deployments';
 import webhookRouter from './routes/webhook';
 import configRouter from './routes/config';
+import eventsRouter from './routes/events';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -34,6 +35,7 @@ app.use('/deploy', deployRouter);
 app.use('/deployments', deploymentsRouter);
 app.use('/webhook', webhookRouter);
 app.use('/config', configRouter);
+app.use('/events', eventsRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });

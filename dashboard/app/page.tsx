@@ -14,8 +14,6 @@ function formatRepoName(url: string | null): string {
   return url.replace(/^https?:\/\//, '').replace(/\.git$/, '');
 }
 
-const REFRESH_INTERVAL_MS = 10_000;
-
 function computeStats(deployments: Deployment[]) {
   const total = deployments.length;
   const successes = deployments.filter(d => d.status === 'success').length;
@@ -49,6 +47,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [sseConnected, setSseConnected] = useState(false);
 
   const fetchDeployments = useCallback(async () => {
     try {
@@ -67,14 +66,91 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Initial fetch
-  useEffect(() => { fetchDeployments(); }, [fetchDeployments]);
-
-  // Auto-refresh every 10s
+  // Initial fetch on mount
   useEffect(() => {
-    const interval = setInterval(fetchDeployments, REFRESH_INTERVAL_MS);
-    return () => clearInterval(interval);
+    fetchDeployments();
   }, [fetchDeployments]);
+
+  // Server-Sent Events (SSE) Real-Time Stream
+  useEffect(() => {
+    let eventSource: EventSource | null = null;
+    let reconnectTimeout: NodeJS.Timeout;
+
+    function connectSSE() {
+      // Connect to the orchestrator SSE endpoint via Nginx (/api/events)
+      eventSource = new EventSource('/api/events');
+
+      eventSource.onopen = () => {
+        setSseConnected(true);
+      };
+
+      eventSource.addEventListener('connected', () => {
+        setSseConnected(true);
+      });
+
+      // New deployment triggered
+      eventSource.addEventListener('deployment:created', (e: MessageEvent) => {
+        try {
+          const newDep: Deployment = JSON.parse(e.data);
+          setDeployments((prev) => [newDep, ...prev.filter((d) => d.id !== newDep.id)]);
+          setLastUpdated(new Date());
+        } catch (err) {
+          console.error('[SSE] Failed to parse deployment:created payload', err);
+        }
+      });
+
+      // Deployment progress update (e.g. commit hash assigned)
+      eventSource.addEventListener('deployment:updated', (e: MessageEvent) => {
+        try {
+          const updated: Partial<Deployment> & { id: string } = JSON.parse(e.data);
+          setDeployments((prev) =>
+            prev.map((d) => (d.id === updated.id ? { ...d, ...updated } : d))
+          );
+          setLastUpdated(new Date());
+        } catch (err) {
+          console.error('[SSE] Failed to parse deployment:updated payload', err);
+        }
+      });
+
+      // Deployment finished (success or failed)
+      eventSource.addEventListener('deployment:completed', (e: MessageEvent) => {
+        try {
+          const finishedDep: Deployment = JSON.parse(e.data);
+          setDeployments((prev) =>
+            prev.map((d) => (d.id === finishedDep.id ? finishedDep : d))
+          );
+          setLastUpdated(new Date());
+        } catch (err) {
+          console.error('[SSE] Failed to parse deployment:completed payload', err);
+        }
+      });
+
+      // Active repository configuration changed
+      eventSource.addEventListener('config:updated', (e: MessageEvent) => {
+        try {
+          const newConfig: ProjectConfig = JSON.parse(e.data);
+          setConfig(newConfig);
+          setLastUpdated(new Date());
+        } catch (err) {
+          console.error('[SSE] Failed to parse config:updated payload', err);
+        }
+      });
+
+      eventSource.onerror = () => {
+        setSseConnected(false);
+        eventSource?.close();
+        // Auto-reconnect after 3s
+        reconnectTimeout = setTimeout(connectSSE, 3000);
+      };
+    }
+
+    connectSSE();
+
+    return () => {
+      if (eventSource) eventSource.close();
+      clearTimeout(reconnectTimeout);
+    };
+  }, []);
 
   const { total, healthScore, avgDurationMs } = computeStats(deployments);
   const hasRunning = deployments.some(d => d.status === 'running');
@@ -86,19 +162,28 @@ export default function DashboardPage() {
 
       <main className="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
         {/* Page title */}
-        <div className="mb-6">
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 mb-1">
-            Cluster Activity
-          </h1>
-          <p className="text-sm text-slate-500 font-medium">
-            Monitoring production deployments for{' '}
-            <strong className="text-emerald-700 font-mono font-bold">{activeRepo}</strong>
-            {lastUpdated && (
-              <span className="ml-3 text-xs text-slate-400 font-normal">
-                Last updated: {lastUpdated.toLocaleTimeString()}
-              </span>
-            )}
-          </p>
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 mb-1">
+              Cluster Activity
+            </h1>
+            <p className="text-sm text-slate-500 font-medium">
+              Monitoring production deployments for{' '}
+              <strong className="text-emerald-700 font-mono font-bold">{activeRepo}</strong>
+            </p>
+          </div>
+
+          {/* SSE Live Status Indicator */}
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border transition-all ${
+              sseConnected
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border-amber-200'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${sseConnected ? 'bg-emerald-600 animate-ping' : 'bg-amber-500'}`} />
+              {sseConnected ? 'Real-Time Connected' : 'Connecting Stream…'}
+            </span>
+          </div>
         </div>
 
         {/* Stats bar */}

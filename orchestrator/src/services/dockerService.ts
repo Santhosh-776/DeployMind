@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { promisify } from 'util';
 import { query } from '../db/client';
+import { broadcastEvent } from './eventService';
 
 const execAsync = promisify(exec);
 
@@ -94,12 +95,18 @@ export async function buildImage(deploymentId: string): Promise<DockerBuildResul
     const args = ['build', '-t', TARGET_APP_IMAGE, buildContext];
     console.log(`[Docker] Building image: docker ${args.join(' ')}`);
 
+    if (notice) {
+      broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'build', chunk: notice });
+    }
+
     const proc = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
     let logBuffer = notice || '';
 
     const appendLog = (chunk: Buffer) => {
-      logBuffer += chunk.toString();
+      const text = chunk.toString();
+      logBuffer += text;
+      broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'build', chunk: text });
     };
 
     proc.stdout.on('data', appendLog);
@@ -124,6 +131,7 @@ export async function buildImage(deploymentId: string): Promise<DockerBuildResul
     proc.on('error', async (err) => {
       const errorLog = `Docker build process error: ${err.message}`;
       logBuffer += `\n${errorLog}`;
+      broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'build', chunk: `\n${errorLog}\n` });
 
       try {
         await query(
@@ -173,6 +181,7 @@ export async function runContainer(deploymentId: string): Promise<DockerBuildRes
     exec(`docker ${args.join(' ')}`, async (err, stdout, stderr) => {
       if (err) {
         const errorLog = `Failed to start container: ${stderr || err.message}`;
+        broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'runtime', chunk: errorLog });
         await query(
           `INSERT INTO logs (deployment_id, type, content) VALUES ($1, $2, $3)`,
           [deploymentId, 'error', errorLog]
@@ -189,6 +198,7 @@ export async function runContainer(deploymentId: string): Promise<DockerBuildRes
           const { stdout: runtimeLogs } = await execAsync(
             `docker logs --tail 100 ${TARGET_APP_CONTAINER} 2>&1`
           );
+          broadcastEvent('deployment:log', { deployment_id: deploymentId, type: 'runtime', chunk: runtimeLogs || '(running)' });
           await query(
             `INSERT INTO logs (deployment_id, type, content) VALUES ($1, $2, $3)`,
             [deploymentId, 'runtime', runtimeLogs || '(no runtime output yet)']
